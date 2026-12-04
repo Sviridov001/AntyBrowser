@@ -13,6 +13,8 @@ import {
   Activity,
   Layers,
   Tag,
+  Download,
+  Upload,
 } from 'lucide-react';
 import { Profile, ProxyItem } from '../types';
 
@@ -26,6 +28,8 @@ interface ProfilesViewProps {
   onCloneProfile: (id: string) => void;
   onDeleteProfile: (id: string) => void;
   onOpenCookies: (profile: Profile) => void;
+  onExportProfiles: (ids: string[]) => void;
+  onImportProfiles: () => void;
 }
 
 export const ProfilesView: React.FC<ProfilesViewProps> = ({
@@ -38,6 +42,8 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   onCloneProfile,
   onDeleteProfile,
   onOpenCookies,
+  onExportProfiles,
+  onImportProfiles,
 }) => {
   const [search, setSearch] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<string>('all');
@@ -156,15 +162,72 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           </div>
         </div>
 
-        {/* Create Profile Button */}
-        <button
-          onClick={onCreateProfile}
-          className="anty-btn-primary text-xs px-4 py-2.5 shadow-lg shadow-blue-600/30 font-semibold"
-        >
-          <Plus size={16} />
-          <span>Создать профиль</span>
-        </button>
+        {/* Action Buttons */}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={onImportProfiles}
+            className="anty-btn-secondary text-xs px-3.5 py-2.5 font-medium"
+            title="Импортировать профили из файла (.zip, .json, .anty)"
+          >
+            <Upload size={15} className="text-emerald-400" />
+            <span>Импорт</span>
+          </button>
+
+          <button
+            onClick={() =>
+              onExportProfiles(
+                selectedIds.size > 0
+                  ? Array.from(selectedIds)
+                  : filteredProfiles.map((p) => p.id)
+              )
+            }
+            disabled={profiles.length === 0}
+            className="anty-btn-secondary text-xs px-3.5 py-2.5 font-medium disabled:opacity-50"
+            title={
+              selectedIds.size > 0
+                ? `Экспортировать выбранные профили (${selectedIds.size})`
+                : 'Экспортировать профили в файл'
+            }
+          >
+            <Download size={15} className="text-blue-400" />
+            <span>
+              {selectedIds.size > 0 ? `Экспорт (${selectedIds.size})` : 'Экспорт'}
+            </span>
+          </button>
+
+          <button
+            onClick={onCreateProfile}
+            className="anty-btn-primary text-xs px-4 py-2.5 shadow-lg shadow-blue-600/30 font-semibold"
+          >
+            <Plus size={16} />
+            <span>Создать профиль</span>
+          </button>
+        </div>
       </div>
+
+      {/* Bulk Selection Bar */}
+      {selectedIds.size > 0 && (
+        <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-blue-950/35 border border-blue-500/30 text-xs">
+          <div className="flex items-center gap-2 text-blue-200">
+            <span className="font-semibold">Выбрано профилей: {selectedIds.size}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => onExportProfiles(Array.from(selectedIds))}
+              className="anty-btn-primary text-xs py-1.5 px-3"
+            >
+              <Download size={13} />
+              <span>Экспортировать выбранные</span>
+            </button>
+            <button
+              onClick={() => setSelectedIds(new Set())}
+              className="anty-btn-secondary text-xs py-1.5 px-3"
+            >
+              Снять выделение
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Profiles Table */}
       <div className="flex-1 bg-[#111827] border border-[#1f2937] rounded-xl overflow-hidden flex flex-col shadow-xl">
@@ -391,6 +454,15 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                             title="Импорт / Экспорт Cookies"
                           >
                             <Cookie size={14} />
+                          </button>
+
+                          {/* Export single profile button */}
+                          <button
+                            onClick={() => onExportProfiles([p.id])}
+                            className="p-1.5 rounded bg-[#1b253d] text-gray-400 hover:text-blue-400 hover:bg-[#24304f] transition-colors"
+                            title="Экспортировать профиль"
+                          >
+                            <Download size={14} />
                           </button>
 
                           {/* Delete button */}

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, shell, dialog } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
@@ -17,8 +17,13 @@ import {
 import { generateRandomFingerprint } from './fingerprint';
 import { checkProxy } from './proxyChecker';
 import { createBackup, listBackups, restoreBackup } from './backupManager';
+import {
+  exportProfilesToFile,
+  inspectImportFile,
+  importProfilesFromFile,
+} from './profilePortability';
 import { sanitizeProxy, parseProxyString } from '../shared/proxyUtils';
-import { Profile, ProxyItem, AppSettings } from '../renderer/types';
+import { Profile, ProxyItem, AppSettings, ProfileExportOptions } from '../renderer/types';
 
 // Ensure portable paths before app is ready
 const paths = getPortablePaths();
@@ -347,6 +352,86 @@ function registerIpcHandlers() {
 
   ipcMain.handle('profiles:generateFingerprint', async (_, os: 'windows' | 'macos' | 'linux') => {
     return generateRandomFingerprint(os);
+  });
+
+  // Profiles Export / Import IPC
+  ipcMain.handle('profiles:exportDialog', async (_, options: ProfileExportOptions) => {
+    const isEncrypted = Boolean(options.password && options.password.trim().length > 0);
+    const dateStamp = new Date().toISOString().slice(0, 10);
+
+    let defaultExt = options.format === 'zip' ? 'zip' : 'json';
+    if (isEncrypted) {
+      defaultExt = 'anty';
+    }
+
+    const prefixName =
+      options.profileIds.length === 1
+        ? (() => {
+            const p = queryOne<{ name: string }>('SELECT name FROM profiles WHERE id = ?', [options.profileIds[0]]);
+            const safe = (p?.name || 'profile').replace(/[^a-zA-Z0-9а-яА-ЯёЁ_-]+/g, '_');
+            return `anty_profile_${safe}_${dateStamp}`;
+          })()
+        : `anty_profiles_${options.profileIds.length}_${dateStamp}`;
+
+    const filters = isEncrypted
+      ? [{ name: 'Зашифрованный контейнер AntyBrowser (*.anty)', extensions: ['anty'] }]
+      : options.format === 'zip'
+      ? [{ name: 'Полный архив профиля (*.zip)', extensions: ['zip'] }]
+      : [{ name: 'Файл конфигурации профиля (*.json)', extensions: ['json'] }];
+
+    const win = mainWindow || BrowserWindow.getFocusedWindow() || undefined;
+    const dialogResult = await dialog.showSaveDialog(win as BrowserWindow, {
+      title: 'Экспорт профилей AntyBrowser',
+      defaultPath: `${prefixName}.${defaultExt}`,
+      filters,
+    });
+
+    if (dialogResult.canceled || !dialogResult.filePath) {
+      return { canceled: true, success: false };
+    }
+
+    try {
+      const res = await exportProfilesToFile(dialogResult.filePath, options);
+      return {
+        success: true,
+        filePath: dialogResult.filePath,
+        exportedCount: res.exportedCount,
+        encrypted: res.encrypted,
+        format: options.format,
+        sizeBytes: res.sizeBytes,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err.message || 'Ошибка при экспорте профилей',
+      };
+    }
+  });
+
+  ipcMain.handle('profiles:pickImportFile', async () => {
+    const win = mainWindow || BrowserWindow.getFocusedWindow() || undefined;
+    const dialogResult = await dialog.showOpenDialog(win as BrowserWindow, {
+      title: 'Выберите файл экспорта профилей',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Файлы AntyBrowser (*.anty, *.zip, *.json)', extensions: ['anty', 'zip', 'json'] },
+        { name: 'Все файлы (*.*)', extensions: ['*'] },
+      ],
+    });
+
+    if (dialogResult.canceled || dialogResult.filePaths.length === 0) {
+      return { canceled: true, valid: false, encrypted: false };
+    }
+
+    return inspectImportFile(dialogResult.filePaths[0]);
+  });
+
+  ipcMain.handle('profiles:inspectImport', async (_, filePath: string) => {
+    return inspectImportFile(filePath);
+  });
+
+  ipcMain.handle('profiles:importFile', async (_, filePath: string, password?: string) => {
+    return importProfilesFromFile(filePath, password);
   });
 
   // Proxies IPC

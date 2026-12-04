@@ -6,6 +6,7 @@ import { ProfileModal } from './components/ProfileModal';
 import { ProxyView } from './components/ProxyView';
 import { ProxyModal } from './components/ProxyModal';
 import { CookieModal } from './components/CookieModal';
+import { ProfileTransferModal } from './components/ProfileTransferModal';
 import { ApiView } from './components/ApiView';
 import { SettingsView } from './components/SettingsView';
 import { ExtensionsView } from './components/ExtensionsView';
@@ -27,6 +28,10 @@ export default function App() {
 
   const [isCookieModalOpen, setIsCookieModalOpen] = useState(false);
   const [cookieProfile, setCookieProfile] = useState<Profile | null>(null);
+
+  const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
+  const [transferMode, setTransferMode] = useState<'export' | 'import'>('export');
+  const [transferProfileIds, setTransferProfileIds] = useState<string[]>([]);
 
   // Toast state
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -276,6 +281,16 @@ export default function App() {
               setCookieProfile(p);
               setIsCookieModalOpen(true);
             }}
+            onExportProfiles={(ids) => {
+              setTransferProfileIds(ids);
+              setTransferMode('export');
+              setIsTransferModalOpen(true);
+            }}
+            onImportProfiles={() => {
+              setTransferProfileIds([]);
+              setTransferMode('import');
+              setIsTransferModalOpen(true);
+            }}
           />
         )}
 
@@ -336,6 +351,16 @@ export default function App() {
         }}
         profile={cookieProfile}
         onCookiesUpdated={loadData}
+      />
+
+      <ProfileTransferModal
+        isOpen={isTransferModalOpen}
+        initialMode={transferMode}
+        initialProfileIds={transferProfileIds}
+        allProfiles={profiles}
+        onClose={() => setIsTransferModalOpen(false)}
+        onImported={loadData}
+        onShowToast={showToast}
       />
 
       {/* Toast notifications */}

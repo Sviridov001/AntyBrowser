@@ -11,6 +11,10 @@ import {
   exportProfileCookies,
   importProfileCookies,
 } from './browserManager';
+import {
+  buildProfilesExportBuffer,
+  importProfilesFromBuffer,
+} from './profilePortability';
 
 let server: http.Server | null = null;
 
@@ -26,7 +30,7 @@ export function startApiServer(port = 3001): http.Server {
   app.get('/api/v1/status', (req, res) => {
     res.json({
       status: 'ok',
-      version: '1.0.0',
+      version: '1.2.0',
       app: 'AntyBrowser Portable',
       runningProfiles: getRunningProfiles(),
     });
@@ -143,6 +147,55 @@ await page.goto('https://browserleaks.com/canvas');`,
       const content = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
       const count = importProfileCookies(req.params.id, content);
       res.json({ success: true, count, message: `Successfully imported ${count} cookies` });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Export profiles (JSON, ZIP, or encrypted .anty)
+  app.post('/api/v1/profiles/export', async (req, res) => {
+    try {
+      const profileIds: string[] = Array.isArray(req.body?.profileIds) ? req.body.profileIds : [];
+      const format = req.body?.format === 'zip' ? 'zip' : 'json';
+      const password = typeof req.body?.password === 'string' ? req.body.password : undefined;
+      const includeCache = Boolean(req.body?.includeCache);
+
+      const { buffer, encrypted } = await buildProfilesExportBuffer({
+        profileIds,
+        format,
+        password,
+        includeCache,
+      });
+
+      if (format === 'zip' && !encrypted) {
+        res.setHeader('Content-Type', 'application/zip');
+      } else {
+        res.setHeader('Content-Type', 'application/json');
+      }
+      res.send(buffer);
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Import profiles (JSON, encrypted JSON, or base64 ZIP)
+  app.post('/api/v1/profiles/import', (req, res) => {
+    try {
+      const password = typeof req.body?.password === 'string' ? req.body.password : undefined;
+      let buffer: Buffer;
+
+      if (typeof req.body?.base64 === 'string') {
+        buffer = Buffer.from(req.body.base64, 'base64');
+      } else if (typeof req.body === 'string') {
+        buffer = Buffer.from(req.body, 'utf-8');
+      } else if (req.body?.bundle) {
+        buffer = Buffer.from(JSON.stringify(req.body.bundle), 'utf-8');
+      } else {
+        buffer = Buffer.from(JSON.stringify(req.body), 'utf-8');
+      }
+
+      const result = importProfilesFromBuffer(buffer, password);
+      res.json(result);
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

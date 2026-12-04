@@ -1,5 +1,15 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { Profile, ProxyItem, AppSettings, ProxyCheckResult, ExtensionItem } from '../renderer/types';
+import {
+  Profile,
+  ProxyItem,
+  AppSettings,
+  ProxyCheckResult,
+  ExtensionItem,
+  ProfileExportOptions,
+  ProfileExportResult,
+  ProfileImportInspectResult,
+  ProfileImportResult,
+} from '../renderer/types';
 
 contextBridge.exposeInMainWorld('antyApi', {
   // Profiles
@@ -12,6 +22,16 @@ contextBridge.exposeInMainWorld('antyApi', {
   getRunningProfiles: (): Promise<any[]> => ipcRenderer.invoke('profiles:getRunning'),
   generateFingerprint: (os: 'windows' | 'macos' | 'linux'): Promise<Partial<Profile>> =>
     ipcRenderer.invoke('profiles:generateFingerprint', os),
+
+  // Profiles Export / Import
+  exportProfilesDialog: (options: ProfileExportOptions): Promise<ProfileExportResult> =>
+    ipcRenderer.invoke('profiles:exportDialog', options),
+  pickImportProfileFile: (): Promise<ProfileImportInspectResult> =>
+    ipcRenderer.invoke('profiles:pickImportFile'),
+  inspectImportProfileFile: (filePath: string): Promise<ProfileImportInspectResult> =>
+    ipcRenderer.invoke('profiles:inspectImport', filePath),
+  importProfileFile: (filePath: string, password?: string): Promise<ProfileImportResult> =>
+    ipcRenderer.invoke('profiles:importFile', filePath, password),
 
   // Proxies
   getProxies: (): Promise<ProxyItem[]> => ipcRenderer.invoke('proxies:getAll'),

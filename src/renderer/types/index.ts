@@ -106,3 +106,44 @@ export interface ProxyCheckResult {
   country?: string;
   error?: string;
 }
+
+export type ProfileExportFormat = 'json' | 'zip';
+
+export interface ProfileExportOptions {
+  profileIds: string[];
+  format: ProfileExportFormat;
+  password?: string;
+  includeCache?: boolean;
+}
+
+export interface ProfileExportResult {
+  canceled?: boolean;
+  success: boolean;
+  filePath?: string;
+  exportedCount?: number;
+  encrypted?: boolean;
+  format?: ProfileExportFormat;
+  sizeBytes?: number;
+  error?: string;
+}
+
+export interface ProfileImportInspectResult {
+  canceled?: boolean;
+  valid: boolean;
+  filePath?: string;
+  fileName?: string;
+  encrypted: boolean;
+  innerFormat?: ProfileExportFormat;
+  profileCount?: number;
+  profileNames?: string[];
+  error?: string;
+}
+
+export interface ProfileImportResult {
+  success: boolean;
+  importedCount: number;
+  createdProxiesCount: number;
+  reusedProxiesCount: number;
+  profiles: Profile[];
+  errors: string[];
+}

@@ -1,6 +1,16 @@
 /// <reference types="vite/client" />
 
-import { Profile, ProxyItem, AppSettings, ProxyCheckResult, ExtensionItem } from './types';
+import {
+  Profile,
+  ProxyItem,
+  AppSettings,
+  ProxyCheckResult,
+  ExtensionItem,
+  ProfileExportOptions,
+  ProfileExportResult,
+  ProfileImportInspectResult,
+  ProfileImportResult,
+} from './types';
 
 export interface AntyApi {
   getProfiles: () => Promise<Profile[]>;
@@ -11,6 +21,11 @@ export interface AntyApi {
   stopProfile: (id: string) => Promise<boolean>;
   getRunningProfiles: () => Promise<any[]>;
   generateFingerprint: (os: 'windows' | 'macos' | 'linux') => Promise<Partial<Profile>>;
+
+  exportProfilesDialog: (options: ProfileExportOptions) => Promise<ProfileExportResult>;
+  pickImportProfileFile: () => Promise<ProfileImportInspectResult>;
+  inspectImportProfileFile: (filePath: string) => Promise<ProfileImportInspectResult>;
+  importProfileFile: (filePath: string, password?: string) => Promise<ProfileImportResult>;
 
   getProxies: () => Promise<ProxyItem[]>;
   saveProxy: (proxy: Partial<ProxyItem>) => Promise<ProxyItem>;

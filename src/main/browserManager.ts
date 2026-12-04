@@ -639,19 +639,10 @@ export async function startProfile(profileId: string, customExecPath?: string): 
 
   // Periodic cookie sync
   const syncCookies = async () => {
-    try {
-      if (browserWs.readyState === WebSocket.OPEN) {
-        const result = await sendCdpCommand(browserWs, 'Storage.getCookies');
-        if (result && Array.isArray(result.cookies)) {
-          fs.writeFileSync(cookieFile, JSON.stringify(result.cookies, null, 2), 'utf-8');
-        }
-      } else if (pageWs.readyState === WebSocket.OPEN) {
-        const result = await sendCdpCommand(pageWs, 'Network.getAllCookies');
-        if (result && Array.isArray(result.cookies)) {
-          fs.writeFileSync(cookieFile, JSON.stringify(result.cookies, null, 2), 'utf-8');
-        }
-      }
-    } catch (e) {}
+    const inst = runningInstances.get(profileId);
+    if (inst) {
+      await flushInstanceCookies(inst, cookieFile);
+    }
   };
   const cookieSyncInterval = setInterval(syncCookies, 10000);
 
@@ -679,6 +670,46 @@ export async function startProfile(profileId: string, customExecPath?: string): 
 }
 
 /**
+ * Flush live cookies of a running Chromium instance to cookies.json
+ */
+async function flushInstanceCookies(instance: RunningInstance, cookieFile: string): Promise<number> {
+  try {
+    if (instance.browserWs && instance.browserWs.readyState === WebSocket.OPEN) {
+      const result = await sendCdpCommand(instance.browserWs, 'Storage.getCookies');
+      if (result && Array.isArray(result.cookies)) {
+        fs.writeFileSync(cookieFile, JSON.stringify(result.cookies, null, 2), 'utf-8');
+        return result.cookies.length;
+      }
+    } else if (instance.pageWs && instance.pageWs.readyState === WebSocket.OPEN) {
+      const result = await sendCdpCommand(instance.pageWs, 'Network.getAllCookies');
+      if (result && Array.isArray(result.cookies)) {
+        fs.writeFileSync(cookieFile, JSON.stringify(result.cookies, null, 2), 'utf-8');
+        return result.cookies.length;
+      }
+    }
+  } catch (e) {
+    console.error('Error dumping cookies:', e);
+  }
+  return 0;
+}
+
+/**
+ * Flush live cookies and open tabs of a running profile to disk (e.g. before export)
+ */
+export async function syncProfileState(profileId: string): Promise<void> {
+  const instance = runningInstances.get(profileId);
+  if (!instance || instance.cdpPort <= 0) return;
+
+  const paths = getPortablePaths();
+  const profileDir = path.join(paths.profilesDir, profileId);
+  const cookieFile = path.join(profileDir, 'cookies.json');
+  const openTabsFile = path.join(profileDir, 'open_tabs.json');
+
+  await saveOpenTabs(instance.cdpPort, openTabsFile).catch(() => {});
+  await flushInstanceCookies(instance, cookieFile);
+}
+
+/**
  * Stop running profile gracefully: saves cookies, open tabs, and exits cleanly via Browser.close
  */
 export async function stopProfile(profileId: string): Promise<boolean> {
@@ -690,29 +721,15 @@ export async function stopProfile(profileId: string): Promise<boolean> {
   const cookieFile = path.join(profileDir, 'cookies.json');
   const openTabsFile = path.join(profileDir, 'open_tabs.json');
 
-  // 1. Save open tabs before closing (Chromium CDP)
+  // 1. Save open tabs and cookies before closing (Chromium CDP)
   if (instance.cdpPort > 0) {
     try {
       await saveOpenTabs(instance.cdpPort, openTabsFile);
     } catch (e) {}
 
-    // 2. Final cookie dump (try browserWs first for browser-wide cookies, fallback to pageWs)
-    try {
-      if (instance.browserWs && instance.browserWs.readyState === WebSocket.OPEN) {
-        const result = await sendCdpCommand(instance.browserWs, 'Storage.getCookies');
-        if (result && Array.isArray(result.cookies)) {
-          fs.writeFileSync(cookieFile, JSON.stringify(result.cookies, null, 2), 'utf-8');
-          console.log(`[AntyBrowser] Saved ${result.cookies.length} cookies on profile stop.`);
-        }
-      } else if (instance.pageWs && instance.pageWs.readyState === WebSocket.OPEN) {
-        const result = await sendCdpCommand(instance.pageWs, 'Network.getAllCookies');
-        if (result && Array.isArray(result.cookies)) {
-          fs.writeFileSync(cookieFile, JSON.stringify(result.cookies, null, 2), 'utf-8');
-          console.log(`[AntyBrowser] Saved ${result.cookies.length} cookies on profile stop.`);
-        }
-      }
-    } catch (e) {
-      console.error('Error dumping cookies on stop:', e);
+    const count = await flushInstanceCookies(instance, cookieFile);
+    if (count > 0) {
+      console.log(`[AntyBrowser] Saved ${count} cookies on profile stop.`);
     }
   }
 
